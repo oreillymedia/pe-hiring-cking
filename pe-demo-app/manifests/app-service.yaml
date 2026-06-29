@@ -11,7 +11,7 @@ spec:
   type: LoadBalancer
   externalTrafficPolicy: Cluster
   selector:
-    app: pe-webapp
+    app: pe-web
   ports:
   - protocol: TCP
     port: 80
