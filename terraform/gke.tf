@@ -43,3 +43,24 @@ resource "google_container_node_pool" "primary_nodes" {
     }
   }
 }
+
+import {
+  id = "${var.project_id}/${var.region}/${var.project_id}-gke/np-preemptible"
+  to = google_container_node_pool.primary_nodes
+}
+
+resource "google_sql_database_instance" "main" {
+  name              = "main-instance"
+  database_version  = "POSTGRES_15"
+  region            = var.region
+
+  settings {
+    tier = "db-f1-micro"
+  }
+}
+
+resource "google_sql_user" "users" {
+  name = var.db_username
+  instance = google_sql_database_instance.main.name
+  password = var.db_passwd
+}

@@ -14,3 +14,11 @@ variable "region" {
 variable "zone" {
   description = "zone"
 }
+
+variable "db_username" {
+  description = "Database User Name"
+}
+
+variable "db_passwd" {
+  description = "Database Password"
+}

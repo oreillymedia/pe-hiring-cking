@@ -17,7 +17,7 @@ spec:
     spec:
       containers:
       - name: pe-app
-        image: us-central1-docker.pkg.dev/pe-eloquent-reindeer-772/dev-registry-1/pe-demo-app:v1
+        image: us-central1-docker.pkg.dev/pe-eloquent-reindeer-772/dev-registry-1/pe-demo-app:v2
         readinessProbe:
           httpGet:
             path: /healthz
