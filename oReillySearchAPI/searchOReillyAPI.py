@@ -23,7 +23,6 @@ class OReillyAPISearch:
             book_lines = books.iter_lines()
             for line in book_lines:
                 print(line)
-            print(len(list(book_lines)))
 
 
 if __name__ == "__main__":
