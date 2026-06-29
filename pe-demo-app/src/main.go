@@ -17,12 +17,13 @@
 package main
 
 import (
-  "fmt"
-  "log"
-  "net/http"
-  "os"
-  "sync"
-  "github.com/go-redis/redis/v8"
+	"fmt"
+	"log"
+	"net/http"
+	"os"
+	"sync"
+
+	"github.com/go-redis/redis/v8"
 )
 
 // Start of resource pool code.
@@ -30,108 +31,110 @@ import (
 const resourcePoolSize = 50
 
 type resourcePool struct {
-  mtx       sync.Mutex
-  allocated int
+	mtx       sync.Mutex
+	allocated int
 }
 
 var pool resourcePool
 var redisClusterClient *redis.ClusterClient
 
 func (p *resourcePool) alloc() bool {
-  p.mtx.Lock()
-  defer p.mtx.Unlock()
-  if p.allocated < resourcePoolSize*0.9 {
-    p.allocated++
-    return true
-  }
-  return false
+	p.mtx.Lock()
+	defer p.mtx.Unlock()
+	if p.allocated < resourcePoolSize*0.9 {
+		p.allocated++
+		return true
+	}
+	return false
 }
 
 func (p *resourcePool) release() {
-  p.mtx.Lock()
-  defer p.mtx.Unlock()
-  p.allocated--
+	p.mtx.Lock()
+	defer p.mtx.Unlock()
+	p.allocated--
 }
 
 func (p *resourcePool) hasResources() bool {
-  p.mtx.Lock()
-  defer p.mtx.Unlock()
-  return p.allocated < resourcePoolSize
+	p.mtx.Lock()
+	defer p.mtx.Unlock()
+	return p.allocated < resourcePoolSize
 }
 
 // End of resource pool code.
 
 func main() {
-  // test for ENV environment variable
-  devOrProd := os.Getenv("ENV")
-  if devOrProd == "" {
-    log.Printf("Environment variable 'ENV' not set!\n")
-  }
+	// test for ENV environment variable
+	devOrProd := os.Getenv("ENV")
+	if devOrProd == "" {
+		log.Printf("Environment variable 'ENV' not set!\n")
+	}
 
-  // use PORT environment variable, or default to 8080
-  port := "8080"
-  if fromEnv := os.Getenv("PORT"); fromEnv != "" {
-    port = fromEnv
-  }
+	// use PORT environment variable, or default to 8080
+	port := "8080"
+	if fromEnv := os.Getenv("PORT"); fromEnv != "" {
+		port = fromEnv
+	}
 
-  // register hello function to handle all requests
-  server := http.NewServeMux()
-  server.HandleFunc("/healthz", healthz)
-  server.HandleFunc("/", hello)
+	// allocate pool resources
+	if pool.alloc() {
+		// register hello function to handle all requests
+		server := http.NewServeMux()
+		server.HandleFunc("/healthz", healthz)
+		server.HandleFunc("/", hello)
 
-  // connect to redis cluster
-  redisClusterClient = redis.NewClusterClient(&redis.ClusterOptions{
-    Addrs: []string{"redis-cluster:6379"},
-    RouteByLatency: true,})
-  defer redisClusterClient.Close()
+		// connect to redis cluster
+		redisClusterClient = redis.NewClusterClient(&redis.ClusterOptions{
+			Addrs:          []string{"redis-cluster:6379"},
+			RouteByLatency: true})
+		defer redisClusterClient.Close()
 
-  // start the web server on port and accept requests
-  log.Printf("Server listening on port %s", port)
-  err := http.ListenAndServe(":"+port, server)
-  log.Fatal(err)
+		// start the web server on port and accept requests
+		log.Printf("Server listening on port %s", port)
+		err := http.ListenAndServe(":"+port, server)
+		log.Fatal(err)
+	}
 }
 
 // Start of healthz code.
 
 func healthz(w http.ResponseWriter, r *http.Request) {
-  // Log to make it simple to validate if healt checks are happening.
-  log.Printf("Serving healthcheck: %s", r.URL.Path)
-  if pool.hasResources() {
-    fmt.Fprintf(w, "Ok\n")
-    return
-  }
+	// Log to make it simple to validate if healt checks are happening.
+	log.Printf("Serving healthcheck: %s", r.URL.Path)
+	if pool.hasResources() {
+		fmt.Fprintf(w, "Ok\n")
+		return
+	}
 
-  w.WriteHeader(http.StatusServiceUnavailable)
-  w.Write([]byte("503 - Error due to tight resource constraints in the pool!"))
+	w.WriteHeader(http.StatusServiceUnavailable)
+	w.Write([]byte("503 - Error due to tight resource constraints in the pool!"))
 }
 
 // End of healthz code.
 
 // hello responds to the request with a plain-text "Hello, world" message and a timestamp.
 func hello(w http.ResponseWriter, r *http.Request) {
-  log.Printf("Serving request: %s", r.URL.Path)
+	log.Printf("Serving request: %s", r.URL.Path)
 
-  // test for ENV environment variable
-  if os.Getenv("ENV") == "" {
-    w.WriteHeader(http.StatusServiceUnavailable)
-    w.Write([]byte("503 - Error due to missing environment variable!\n"))
-    return
-  }
+	// test for ENV environment variable
+	if os.Getenv("ENV") == "" {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		w.Write([]byte("503 - Error due to missing environment variable!\n"))
+		return
+	}
 
-  if !pool.alloc() {
-    w.WriteHeader(http.StatusServiceUnavailable)
-    w.Write([]byte("503 - Error due to tight resource constraints in the pool!\n"))
-    return
-  } else {
-    defer pool.release()
-  }
+	if !pool.alloc() {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		w.Write([]byte("503 - Error due to tight resource constraints in the pool!\n"))
+		return
+	} else {
+		defer pool.release()
+	}
 
-  count, err := redisClusterClient.Incr(redisClusterClient.Context(), "hits").Result()
-  if err != nil {
-    w.Write([]byte("500 - Error due to redis cluster broken!\n" + fmt.Sprintf("%v", err)))
-    return
-  }
+	count, err := redisClusterClient.Incr(redisClusterClient.Context(), "hits").Result()
+	if err != nil {
+		w.Write([]byte("500 - Error due to redis cluster broken!\n" + fmt.Sprintf("%v", err)))
+		return
+	}
 
-  fmt.Fprintf(w, "I have been hit [%v] times since deployment!\n", count)
+	fmt.Fprintf(w, "I have been hit [%v] times since deployment!\n", count)
 }
-
