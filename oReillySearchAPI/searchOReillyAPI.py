@@ -22,7 +22,7 @@ class OReillyAPISearch:
         if books.status_code == 200:
             book_lines = books.iter_lines()
             for line in book_lines:
-                print(line)
+                print(line, flush=True)
 
 
 if __name__ == "__main__":
